@@ -26,7 +26,7 @@
 
 <div id="gate"><div class="card">
   <h3>Régie — Urgences</h3>
-  <label>Code d'accès</label><input id="pin" type="text" autocomplete="off" placeholder="Code">
+  <label>Code d'accès</label><input id="pin" type="password" autocomplete="off" placeholder="Code">
   <button class="btn pri" id="pinOk" style="width:100%;margin-top:10px">Entrer</button>
   <div id="pinErr" class="sub" style="margin-top:6px"></div>
 </div></div>
@@ -132,7 +132,7 @@ const $ = (id) => document.getElementById(id);
 const gate = () => {
   if (sessionStorage.getItem("urg_pin_ok") === "1") { $("gate").remove(); return; }
   const go = () => { if ($("pin").value === CONTROL_PIN) { sessionStorage.setItem("urg_pin_ok", "1"); $("gate").remove(); } else $("pinErr").textContent = "Code incorrect"; };
-  $("pinOk").onclick = go; $("pin").onkeydown = (e) => e.key === "Enter" && go();
+  $("pinOk").onclick = go; $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
 };
 gate();
 initSoundButton($("soundBtn"));

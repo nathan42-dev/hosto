@@ -51,7 +51,7 @@ import { CONTROL_PIN } from "./config.js";
 import * as H from "./shared.js";
 const { esc } = H, $ = (i) => document.getElementById(i);
 if (sessionStorage.getItem("urg_pin_ok") === "1") $("gate").remove();
-else { const go = () => { if ($("pin").value === CONTROL_PIN) { sessionStorage.setItem("urg_pin_ok", "1"); $("gate").remove(); } else $("pinErr").textContent = "Code incorrect"; }; $("pinOk").onclick = go; $("pin").onkeydown = (e) => e.key === "Enter" && go(); }
+else { const go = () => { if ($("pin").value === CONTROL_PIN) { sessionStorage.setItem("urg_pin_ok", "1"); $("gate").remove(); } else $("pinErr").textContent = "Code incorrect"; }; $("pinOk").onclick = go; $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); }
 
 const opt = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
 $("fTri").innerHTML = opt("", "Tous") + H.TRIAGE_ORDER.map((k) => opt(k, H.TRIAGE[k].label)).join("");
