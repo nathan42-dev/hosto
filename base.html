@@ -26,11 +26,11 @@
 <div id="gate"><div class="card"><h1>Base patients</h1>
   <label>Code d'accès</label><input id="pin" type="password" autocomplete="off">
   <button class="btn pri" id="pinOk" style="width:100%;margin-top:10px">Entrer</button><div id="pinErr" class="sub"></div></div></div>
-
+<div class="demo">DÉMO / FORMATION — ne saisir aucune donnée nominative réelle (voir README)</div>
 <main>
   <div class="row" style="display:flex;gap:10px;align-items:center"><h1 style="flex:1">🗄 Base patients</h1><a class="btn" href="control.html" style="text-decoration:none">← Régie</a></div>
   <div class="card"><div class="filters">
-    <div class="q"><label>Recherche (n° de passage, réf., motif, note, devenir…)</label><input id="q" placeholder="ex : 042, thoracique, MD"></div>
+    <div class="q"><label>Recherche (nom, prénom, n° de passage, réf., motif, note, devenir…)</label><input id="q" placeholder="ex : Dupont, 042, thoracique"></div>
     <div><label>Du</label><input id="from" type="date"></div><div><label>Au</label><input id="to" type="date"></div>
     <div><label>Tri</label><select id="fTri"></select></div>
     <div><label>Statut</label><select id="fSt"></select></div>
@@ -40,7 +40,7 @@
     <div><button class="btn pri" id="csv" style="width:100%">⬇ Export CSV</button></div>
   </div></div>
   <div class="card stats" id="stats"></div>
-  <div class="card"><div class="scroll"><table><thead><tr><th>N°</th><th>Jour</th><th>Arrivée</th><th>Tri</th><th>Motif</th><th>Âge</th><th>Réf.</th><th>Statut</th><th>Délai soins</th><th>Durée</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="card"><div class="scroll"><table><thead><tr><th>N°</th><th>Patient</th><th>Jour</th><th>Arrivée</th><th>Tri</th><th>Motif</th><th>Âge</th><th>Réf.</th><th>Statut</th><th>Délai soins</th><th>Durée</th></tr></thead><tbody id="rows"></tbody></table></div>
     <div class="sub" id="more" style="margin-top:6px"></div></div>
 </main>
 <aside id="detail"></aside>
@@ -76,11 +76,11 @@ function render() {
     ${H.TRIAGE_ORDER.map((k) => `<div><b><span class="chip ${H.TRIAGE[k].cls}" style="font-size:.7em">${H.TRIAGE[k].label}</span> ${st.byTriage[k]}</b></div>`).join("")}`;
   $("rows").innerHTML = res.slice(0, LIMIT).map((p) => {
     const tr = H.TRIAGE[p.triage];
-    return `<tr class="row" data-id="${p.id}"><td class="mono">${H.padNum(p.num)}</td><td>${(p.day || H.dayKey(p.arrivalAt)).split("-").reverse().join("/")}</td><td>${H.fmtTime(p.arrivalAt)}</td>
+    return `<tr class="row" data-id="${p.id}"><td class="mono">${H.padNum(p.num)}</td><td>${esc(H.fullName(p))}</td><td>${(p.day || H.dayKey(p.arrivalAt)).split("-").reverse().join("/")}</td><td>${H.fmtTime(p.arrivalAt)}</td>
       <td>${tr ? `<span class="chip ${tr.cls}">${tr.label}</span>` : "—"}</td><td>${esc(p.motif || "")}</td><td>${esc(p.age ?? "")}</td><td class="mono">${esc(p.ref || "")}</td>
       <td><span class="st ${H.STATUS[p.status]?.cls}">${H.STATUS[p.status]?.label || ""}</span>${p.outcome ? " " + esc(H.OUTCOMES[p.outcome]) : ""}</td>
       <td>${p.seenAt ? H.fmtMin(p.seenAt - p.arrivalAt) : "—"}</td><td>${p.exitAt ? H.fmtMin(p.exitAt - p.arrivalAt) : "—"}</td></tr>`;
-  }).join("") || `<tr><td colspan="10" class="sub">Aucun passage ne correspond.</td></tr>`;
+  }).join("") || `<tr><td colspan="11" class="sub">Aucun passage ne correspond.</td></tr>`;
   $("more").textContent = res.length > LIMIT ? `Affichage des ${LIMIT} plus récents sur ${res.length} — affinez la recherche ou exportez en CSV.` : "";
   if (selected && patients[selected]) { if (!detailDirty) detail(selected); } else if (selected) closeDetail();
 }
@@ -91,14 +91,18 @@ function detail(id) {
   $("detail").classList.add("show");
   $("detail").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h1 class="mono">N° ${H.padNum(p.num)}</h1><button class="btn sm" id="dClose">✕</button></div>
     <div>${tr ? `<span class="chip ${tr.cls}">${tr.label}</span>` : ""} <span class="st ${H.STATUS[p.status]?.cls}">${H.STATUS[p.status]?.label}</span> ${p.outcome ? esc(H.OUTCOMES[p.outcome]) : ""}</div>
+    ${H.fullName(p) ? `<div style="font-size:1.3rem;font-weight:700;margin-top:6px">${esc(H.fullName(p))}</div>` : ""}
+    ${p.nir ? `<div class="mono sub">💳 ${esc(H.fmtNir(p.nir))} · ${esc(p.caisse || "")} <i>(fictif)</i></div>` : ""}
     <p>${esc(p.motif || "—")}${p.age != null ? " · " + esc(p.age) + " ans" : ""}${p.sex ? " · " + esc(p.sex) : ""}<br><span class="sub">${esc(u?.name || "Unité inconnue")} · ${(p.day || "").split("-").reverse().join("/")}</span></p>
     <div class="tl">${H.timeline(p).map((e) => `<div><span class="mono">${H.fmtTime(e.t)}</span> ${esc(e.label)}</div>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label>Nom</label><input id="dNom" value="${esc(p.nom || "")}" maxlength="40"></div><div><label>Prénom</label><input id="dPrenom" value="${esc(p.prenom || "")}" maxlength="40"></div></div>
+    <label>Date de naissance</label><input id="dNaiss" type="date" value="${esc(p.naissance || "")}">
     <label>Réf. interne</label><input id="dRef" value="${esc(p.ref || "")}" maxlength="24">
     <label>Note</label><textarea id="dNote" rows="3" maxlength="300">${esc(p.note || "")}</textarea>
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="dSave" style="flex:1">💾 Enregistrer</button><button class="btn danger" id="dDel">🗑 Supprimer</button></div>`;
   $("dClose").onclick = closeDetail;
-  $("dRef").oninput = $("dNote").oninput = () => { detailDirty = true; };
-  $("dSave").onclick = async () => { await update(P("patients/" + id), { ref: $("dRef").value.trim() || null, note: $("dNote").value.trim() || null }); detailDirty = false; $("dSave").textContent = "✔ Enregistré"; };
+  for (const i of ["dNom", "dPrenom", "dNaiss", "dRef", "dNote"]) $(i).oninput = () => { detailDirty = true; };
+  $("dSave").onclick = async () => { await update(P("patients/" + id), { nom: $("dNom").value.trim() || null, prenom: $("dPrenom").value.trim() || null, naissance: $("dNaiss").value || null, ref: $("dRef").value.trim() || null, note: $("dNote").value.trim() || null }); detailDirty = false; $("dSave").textContent = "✔ Enregistré"; };
   $("dDel").onclick = async () => {
     if (!confirm("Supprimer définitivement le passage N° " + H.padNum(p.num) + " du " + (p.day || "") + " ? Action irréversible.")) return;
     await remove(P("patients/" + id)); closeDetail();

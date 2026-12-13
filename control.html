@@ -31,7 +31,7 @@
   <div id="pinErr" class="sub" style="margin-top:6px"></div>
 </div></div>
 
-
+<div class="demo">DÉMO / FORMATION — ne saisir aucune donnée nominative réelle (voir README)</div>
 <header>
   <div class="row">
     <select id="unitSel"></select>
@@ -63,7 +63,12 @@
       <div><label>Âge (ans)</label><input id="fAge" type="number" min="0" max="120" inputmode="numeric"></div>
       <div><label>Sexe</label><select id="fSexe"><option value="">—</option><option>F</option><option>M</option><option>Autre</option></select></div>
     </div>
-    <label>Réf. interne (optionnel — initiales / n° de dossier, jamais le nom complet)</label><input id="fRef" maxlength="24">
+    <button class="btn" id="vitale" type="button" style="width:100%;margin-bottom:6px">💳 Lire une carte Vitale (simulation)</button>
+    <div id="vitaleBox" class="hide" style="margin-bottom:8px"></div>
+    <div id="vitaleOk" class="hide st s-soins" style="margin-bottom:6px"></div>
+    <div class="grid2"><div><label>Nom</label><input id="fNom" maxlength="40" autocomplete="off"></div><div><label>Prénom</label><input id="fPrenom" maxlength="40" autocomplete="off"></div></div>
+    <label>Date de naissance (l'âge est calculé automatiquement)</label><input id="fNaiss" type="date">
+    <label>Réf. interne (optionnel — n° de dossier, etc.)</label><input id="fRef" maxlength="24">
     <label>Note (optionnel)</label><input id="fNote" maxlength="120">
     <button class="btn pri" id="addPt" style="width:100%;margin-top:10px">➕ Enregistrer l'arrivée</button>
   </div>
@@ -233,6 +238,8 @@ function ptCard(p, t, nx) {
       <span class="chip ${tr ? tr.cls : "tnone"}">${tr ? tr.label : "Non trié"}</span>
       <span class="st ${H.STATUS[p.status].cls}">${H.STATUS[p.status].label}</span>
       ${p.box ? `<span class="st">${esc(p.boxName || p.box)}</span>` : ""}</div>
+    ${H.fullName(p) ? `<div style="font-weight:700;font-size:1.1em;margin-top:4px">${esc(H.fullName(p))}${p.naissance ? ` <span class="sub" style="font-weight:400">· né(e) le ${esc(p.naissance.split("-").reverse().join("/"))}</span>` : ""}</div>` : ""}
+    ${p.nir ? `<div class="mono sub" style="font-size:.8em">💳 ${esc(H.fmtNir(p.nir))} · ${esc(p.caisse || "")} <i>(fictif)</i></div>` : ""}
     <div style="margin:4px 0">${esc(p.motif || "")}${p.age ? " · " + esc(p.age) + " ans" : ""}${p.sex ? " · " + esc(p.sex) : ""}${p.ref ? ` · <span class="mono">${esc(p.ref)}</span>` : ""}</div>
     ${p.note ? `<div class="sub">📝 ${esc(p.note)}</div>` : ""}
     <div class="sub" style="font-size:.85em;margin-bottom:4px">${info}</div>${prog}
@@ -271,9 +278,14 @@ document.addEventListener("click", async (e) => {
     case "recall": return upd(id, { callAt: t });
     case "status": return upd(id, H.statusPatch(p, el.dataset.st, t));
     case "edit": {
-      const ref = prompt("Réf. interne (initiales / n° dossier, pas de nom complet)", p.ref || ""); if (ref === null) return;
+      const nom = prompt("Nom", p.nom || ""); if (nom === null) return;
+      const prenom = prompt("Prénom", p.prenom || ""); if (prenom === null) return;
+      const naissance = prompt("Date de naissance (AAAA-MM-JJ)", p.naissance || ""); if (naissance === null) return;
+      const ref = prompt("Réf. interne", p.ref || ""); if (ref === null) return;
       const note = prompt("Note", p.note || ""); if (note === null) return;
-      return upd(id, { ref, note });
+      const patch = { nom: nom.trim() || null, prenom: prenom.trim() || null, naissance: /^\d{4}-\d{2}-\d{2}$/.test(naissance.trim()) ? naissance.trim() : null, ref: ref.trim() || null, note: note.trim() || null };
+      if (patch.naissance && H.ageFromBirth(patch.naissance) != null) patch.age = H.ageFromBirth(patch.naissance);
+      return upd(id, patch);
     }
   }
 });
@@ -318,9 +330,29 @@ $("preOff").onclick = () => setEtat({ preAlert: { active: false, ts: now() } });
 $("sendMsg").onclick = () => { const v = $("msgText").value.trim(); if (!v) return; setEtat({ message: { text: v, ts: now() } }); $("msgText").value = ""; };
 $("alertOff").onclick = () => setEtat({ alert: { active: false, ts: now() } });
 
+// ---- lecteur de carte Vitale simulé ----
+let vitaleCard = null;
+$("vitale").onclick = () => {
+  const box = $("vitaleBox"); if (!box.classList.contains("hide")) return box.classList.add("hide");
+  const cards = Array.from({ length: 6 }, () => H.randomFakeCard());
+  box.classList.remove("hide");
+  box.innerHTML = `<div class="sub" style="font-size:.8em;margin-bottom:4px">Cartes FICTIVES — choisissez-en une pour remplir le formulaire</div>` +
+    cards.map((c, i) => `<button class="btn sm" type="button" data-vcard="${i}" style="width:100%;text-align:left;margin-bottom:4px">💳 <b>${esc(c.nom.toUpperCase())} ${esc(c.prenom)}</b> · ${c.sex} · ${esc(c.naissance.split("-").reverse().join("/"))}<br><span class="mono sub">${H.fmtNir(c.nir)}</span></button>`).join("") +
+    `<button class="btn sm" type="button" id="vitaleMore" style="width:100%">🔄 Autres cartes</button>`;
+  box._cards = cards;
+};
+$("vitaleBox").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "vitaleMore") { $("vitale").click(); $("vitale").click(); return; }
+  const c = $("vitaleBox")._cards[Number(b.dataset.vcard)]; if (!c) return;
+  vitaleCard = c; $("fNom").value = c.nom; $("fPrenom").value = c.prenom; $("fNaiss").value = c.naissance; $("fSexe").value = c.sex;
+  $("fAge").value = H.ageFromBirth(c.naissance) ?? "";
+  $("vitaleBox").classList.add("hide"); const ok = $("vitaleOk"); ok.classList.remove("hide");
+  ok.textContent = "💳 Carte lue (simulation) · " + H.fmtNir(c.nir) + " · " + c.caisse;
+});
 $("addPt").onclick = async () => {
   const t = now(), day = H.dayKey(t);
-  $("addPt").disabled = true;
+  $("addPt").disabled = true; const card = vitaleCard;
   try {
     const res = await runTransaction(P("counters/" + day), (n) => (n || 0) + 1);
     const num = res.snapshot.val();
@@ -328,10 +360,10 @@ $("addPt").onclick = async () => {
     await set(r, {
       num, day, arrivalAt: t, unit: etat().unitId || null, status: "attente_tri",
       motif: $("fMotif").value, arrivalMode: $("fMode").value,
-      age: $("fAge").value ? Number($("fAge").value) : null, sex: $("fSexe").value || null,
-      ref: $("fRef").value.trim() || null, note: $("fNote").value.trim() || null,
+      age: $("fAge").value ? Number($("fAge").value) : H.ageFromBirth($("fNaiss").value), sex: $("fSexe").value || null,
+      ref: $("fRef").value.trim() || null, nir: card?.nir || null, caisse: card?.caisse || null, nom: $("fNom").value.trim() || null, prenom: $("fPrenom").value.trim() || null, naissance: $("fNaiss").value || null, note: $("fNote").value.trim() || null,
     });
-    for (const f of ["fAge", "fRef", "fNote"]) $(f).value = ""; $("fSexe").value = "";
+    for (const f of ["fAge", "fRef", "fNote", "fNom", "fPrenom", "fNaiss"]) $(f).value = ""; vitaleCard = null; $("vitaleOk").classList.add("hide"); $("fSexe").value = "";
     $("addPt").textContent = "✔ N° " + H.padNum(num) + " enregistré"; setTimeout(() => ($("addPt").textContent = "➕ Enregistrer l'arrivée"), 2000);
   } finally { $("addPt").disabled = false; }
 };

@@ -62,6 +62,32 @@ export const MESSAGE_PRESETS = [
 ];
 
 // ---------- utilitaires ----------
+/** Âge en années à partir d'une date de naissance AAAA-MM-JJ (null si invalide). */
+export function ageFromBirth(iso, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); if (!m) return null;
+  const d = new Date(now); let a = d.getFullYear() - +m[1];
+  if (d.getMonth() + 1 < +m[2] || (d.getMonth() + 1 === +m[2] && d.getDate() < +m[3])) a--;
+  return a >= 0 && a < 130 ? a : null;
+}
+export const fullName = (p) => [String(p.nom || "").toUpperCase(), p.prenom].filter(Boolean).join(" ");
+// ---------- carte Vitale SIMULÉE (formation) ----------
+// Le n° commence par « 0 » : ce chiffre n'existe pas dans la vraie numérotation (1/2 en métropole),
+// donc un faux numéro ne peut jamais correspondre à une vraie personne.
+const NOMS = ["Martin", "Bernard", "Dubois", "Thomas", "Robert", "Richard", "Petit", "Durand", "Leroy", "Moreau", "Simon", "Laurent", "Lefebvre", "Michel", "Garcia", "Bertrand", "Roux", "Vincent", "Fournier", "Girard"];
+const PRENOMS = { F: ["Marie", "Camille", "Léa", "Emma", "Sophie", "Julie", "Chloé", "Inès", "Nathalie", "Claire"], M: ["Lucas", "Hugo", "Louis", "Paul", "Thomas", "Nicolas", "Antoine", "Julien", "Karim", "Pierre"] };
+export const FAKE_CAISSE = "CPAM (simulation)";
+export function fakeNir(birthIso, rand = Math.random) {
+  const pad = (n, l) => String(n).padStart(l, "0");
+  const base = "0" + birthIso.slice(2, 4) + birthIso.slice(5, 7) + pad(1 + Math.floor(rand() * 95), 2) + pad(1 + Math.floor(rand() * 999), 3) + pad(1 + Math.floor(rand() * 999), 3);
+  return base + pad(97 - Number(BigInt(base) % 97n), 2); // clé de contrôle cohérente
+}
+export const fmtNir = (n) => n ? `${n[0]} ${n.slice(1, 3)} ${n.slice(3, 5)} ${n.slice(5, 7)} ${n.slice(7, 10)} ${n.slice(10, 13)} ${n.slice(13)}` : "";
+export function randomFakeCard(rand = Math.random, now = Date.now()) {
+  const sex = rand() < 0.5 ? "F" : "M", pick = (a) => a[Math.floor(rand() * a.length)];
+  const y = new Date(now).getFullYear() - (1 + Math.floor(rand() * 90));
+  const birth = `${y}-${String(1 + Math.floor(rand() * 12)).padStart(2, "0")}-${String(1 + Math.floor(rand() * 28)).padStart(2, "0")}`;
+  return { nom: pick(NOMS), prenom: pick(PRENOMS[sex]), sex, naissance: birth, nir: fakeNir(birth, rand), caisse: FAKE_CAISSE };
+}
 export const padNum = (n) => String(n ?? 0).padStart(3, "0");
 
 export function fmtDuration(ms) {
@@ -208,7 +234,7 @@ export function matchPatient(p, f = {}) {
   if (f.from && (p.day || dayKey(p.arrivalAt)) < f.from) return false;
   if (f.to && (p.day || dayKey(p.arrivalAt)) > f.to) return false;
   if (f.q) {
-    const hay = [padNum(p.num), String(p.num ?? ""), p.ref, p.motif, p.note, p.age, OUTCOMES[p.outcome], STATUS[p.status]?.label]
+    const hay = [padNum(p.num), String(p.num ?? ""), p.nom, p.prenom, p.naissance, p.nir, p.ref, p.motif, p.note, p.age, OUTCOMES[p.outcome], STATUS[p.status]?.label]
       .join(" ").toLowerCase();
     if (!f.q.toLowerCase().split(/\s+/).filter(Boolean).every((t) => hay.includes(t))) return false;
   }
@@ -246,9 +272,9 @@ const csvCell = (v) => {
   return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 export function toCSV(list) {
-  const head = ["N°", "Jour", "Arrivée", "Mode", "Réf.", "Âge", "Sexe", "Motif", "Tri", "Heure tri", "Début soins", "Sortie", "Devenir", "Délai arrivée→soins (min)", "Durée totale (min)", "Note"];
+  const head = ["N°", "Jour", "Arrivée", "Mode", "Nom", "Prénom", "Naissance", "N° sécu (fictif)", "Réf.", "Âge", "Sexe", "Motif", "Tri", "Heure tri", "Début soins", "Sortie", "Devenir", "Délai arrivée→soins (min)", "Durée totale (min)", "Note"];
   const rows = list.map((p) => [
-    padNum(p.num), p.day || dayKey(p.arrivalAt), fmtTime(p.arrivalAt), ARRIVAL_MODES[p.arrivalMode] || "", p.ref, p.age, p.sex, p.motif,
+    padNum(p.num), p.day || dayKey(p.arrivalAt), fmtTime(p.arrivalAt), ARRIVAL_MODES[p.arrivalMode] || "", p.nom, p.prenom, p.naissance, p.nir, p.ref, p.age, p.sex, p.motif,
     p.triage, fmtTime(p.triageAt), fmtTime(p.seenAt), fmtTime(p.exitAt), OUTCOMES[p.outcome] || "",
     p.seenAt && p.arrivalAt ? Math.round((p.seenAt - p.arrivalAt) / 60000) : "",
     p.exitAt && p.arrivalAt ? Math.round((p.exitAt - p.arrivalAt) / 60000) : "", p.note,
