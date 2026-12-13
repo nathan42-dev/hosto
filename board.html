@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tableau général — Urgences</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+ header{display:flex;align-items:center;gap:20px;padding:10px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+ header h1{margin:0;font-family:var(--disp);text-transform:uppercase;font-size:2rem;flex:1}
+ #clock{font-family:var(--mono);font-size:2rem}
+ .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:12px 22px}
+ .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+ .kpi b{display:block;font-family:var(--disp);font-size:3.2rem;line-height:1}.kpi span{color:var(--sub);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em}
+ .kpi.warn b{color:var(--warn)}.kpi.bad b{color:var(--crit)}
+ .cols{flex:1;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:12px;padding:0 22px 14px;min-height:0}
+ .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:0}
+ .col h2{margin:0;padding:10px 14px;font-family:var(--disp);text-transform:uppercase;font-size:1.4rem;border-bottom:1px solid var(--line)}
+ .list{overflow:hidden;padding:8px 12px;display:flex;flex-direction:column;gap:8px}
+ .it{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;background:var(--panel2);border-radius:8px;padding:8px 10px;border-left:5px solid var(--line)}
+ .it .n{font-family:var(--mono);font-size:1.4rem}.it .m{font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .it .w{font-family:var(--mono);text-align:right}.it .bar{grid-column:1/-1}
+ .empty{color:var(--sub);padding:14px}
+ .closed{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;font-family:var(--disp);font-size:6vw;text-transform:uppercase;z-index:30}
+ .closed.show{display:flex}
+</style></head><body>
+<header><h1 id="uName">Urgences</h1><span id="tension" class="chip tn-ok" style="font-size:1.6rem">—</span><span id="clock"></span></header>
+<div class="kpis" id="kpis"></div>
+<div class="cols">
+  <div class="col"><h2>En attente <span class="sub" id="cWait"></span></h2><div class="list" id="lWait"></div></div>
+  <div class="col"><h2>En soins <span class="sub" id="cCare"></span></h2><div class="list" id="lCare"></div></div>
+  <div class="col"><h2>En attente de lit <span class="sub" id="cLit"></span></h2><div class="list" id="lLit"></div></div>
+</div>
+<div id="closed" class="closed"></div>
+<script type="module">
+import { startScreen, currentUnit } from "./common.js";
+import { patientList } from "./fb.js";
+import * as H from "./shared.js";
+const { esc } = H, $ = (i) => document.getElementById(i);
+
+function item(p, now, d, ioa) {
+  const tr = H.TRIAGE[p.triage];
+  let right = "", bar = "";
+  if (p.status === "attente_tri") {
+    const w = H.triageWaitInfo(p, now, ioa);
+    right = H.fmtMin(w.elapsed); bar = `<div class="bar ${w.overdue ? "over" : w.ratio > .7 ? "mid" : ""}"><i style="width:${Math.min(1, w.ratio) * 100}%"></i></div>`;
+  } else if (p.status === "attente_med" && tr) {
+    const w = H.waitInfo(p, now, d);
+    right = (w.overdue ? "+" + H.fmtMin(w.elapsed - w.target) : H.fmtMin(w.elapsed));
+    bar = `<div class="bar ${w.overdue ? "over" : w.ratio > .7 ? "mid" : ""}"><i style="width:${Math.min(1, w.ratio) * 100}%"></i></div>`;
+  } else right = H.fmtMin(now - (p.seenAt || p.arrivalAt));
+  const color = tr ? `var(--${tr.cls})` : "#3a4859";
+  return `<div class="it" style="border-left-color:${color}"><span class="n">${H.padNum(p.num)}</span>
+    <span class="chip ${tr ? tr.cls : "tnone"}">${tr ? tr.label : "À trier"}</span>
+    <span class="m">${esc(p.motif || "")}${p.age ? " · " + esc(p.age) + " a" : ""}${p.box ? " · " + esc(p.boxName || p.box) : ""}</span>
+    <span class="w">${right}</span>${bar}</div>`;
+}
+const fill = (el, arr, f, max = 9) => { el.innerHTML = arr.length ? arr.slice(0, max).map(f).join("") + (arr.length > max ? `<div class="empty">+ ${arr.length - max} autres</div>` : "") : '<div class="empty">—</div>'; };
+
+startScreen((S, now) => {
+  const u = currentUnit(S), e = S.etat || {};
+  $("clock").textContent = H.fmtTime(now) + ":" + String(new Date(now).getSeconds()).padStart(2, "0");
+  $("uName").textContent = u ? u.name : "Aucune unité ouverte";
+  const tn = H.TENSION[e.tension || "normal"]; $("tension").className = "chip " + tn.cls; $("tension").textContent = tn.label;
+  const cl = $("closed"); cl.classList.toggle("show", !!(e.closed || e.suspended)); cl.textContent = e.closed ? "Unité fermée" : e.suspended ? "Admissions suspendues" : "";
+  cl.style.background = e.closed ? "#000c" : "#0007"; cl.style.pointerEvents = "none";
+  if (e.suspended && !e.closed) { cl.style.cssText += ";inset:auto 0 0 0;height:14vh;font-size:3vw;background:#a04a00"; } else if (!e.closed) cl.style.cssText = "";
+  const all = patientList(S.patients).filter((p) => !e.unitId || !p.unit || p.unit === e.unitId);
+  const d = H.unitDelays(u), ioa = Number(u?.ioaMin) || H.DEFAULT_IOA_MIN, k = H.kpis(all, now, d, ioa);
+  $("kpis").innerHTML = [
+    ["Présents", k.present, ""], ["À trier", k.aTrier, k.overdueTri ? "bad" : ""], ["Att. médecin", k.attenteMed, k.overdueMed ? "bad" : ""],
+    ["En soins", k.enSoins, ""], ["Att. de lit", k.attenteLit, k.attenteLit >= 3 ? "warn" : ""],
+    ["Attente max", k.maxWaitMed ? H.fmtMin(k.maxWaitMed) : "—", k.overdueMed ? "bad" : ""],
+  ].map(([l, v, c]) => `<div class="kpi ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+  const wait = all.filter((p) => p.status === "attente_tri" || p.status === "attente_med")
+    .sort((a, b) => (a.status === "attente_tri" ? 0 : 1) - (b.status === "attente_tri" ? 0 : 1) || 0);
+  const queue = H.waitingQueue(all, d), toTri = all.filter((p) => p.status === "attente_tri").sort((a, b) => a.arrivalAt - b.arrivalAt);
+  const waitList = [...toTri, ...queue];
+  const care = all.filter((p) => H.IN_CARE.includes(p.status)).sort((a, b) => (a.seenAt || 0) - (b.seenAt || 0));
+  const lit = all.filter((p) => p.status === "attente_lit").sort((a, b) => a.arrivalAt - b.arrivalAt);
+  fill($("lWait"), waitList, (p) => item(p, now, d, ioa)); fill($("lCare"), care, (p) => item(p, now, d, ioa)); fill($("lLit"), lit, (p) => item(p, now, d, ioa));
+  $("cWait").textContent = waitList.length; $("cCare").textContent = care.length; $("cLit").textContent = lit.length;
+});
+</script></body></html>

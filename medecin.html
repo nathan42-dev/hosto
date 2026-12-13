@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poste médical — Urgences</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ body{min-height:100vh}
+ .wrap{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;padding:16px 22px}
+ .big{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:22px;text-align:center}
+ .big.over{border-color:var(--crit)}.big.mid{border-color:var(--warn)}
+ .big .lbl{font-family:var(--disp);text-transform:uppercase;font-size:1.6rem;color:var(--sub)}
+ .big .timer{font-family:var(--mono);font-size:min(14vw,9rem);line-height:1.05}
+ .big.over .timer{color:var(--crit)}
+ .big .who{font-size:2.4rem;margin:8px 0}.big .who .chip{font-size:1.2em}
+ .big .num{font-family:var(--mono);font-size:3.4rem}
+ .q{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+ .q h2{margin:0 0 10px;font-family:var(--disp);text-transform:uppercase;font-size:1.5rem}
+ .qi{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}
+ .qi .mono{font-size:1.2rem}
+ .foot{padding:0 22px 20px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+ .foot div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+ header{display:flex;align-items:center;gap:20px;padding:10px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+ header h1{margin:0;font-family:var(--disp);text-transform:uppercase;font-size:2rem;flex:1}
+</style></head><body>
+<header><h1 id="uName">Poste médical</h1><span id="mode" class="st"></span><span id="tension" class="chip tn-ok">—</span></header>
+<div class="wrap">
+  <div class="big" id="big"><div class="lbl">Prochain patient à voir</div><div id="bigBody">—</div></div>
+  <div class="q"><h2>File d'attente médecin</h2><div id="queue"></div></div>
+</div>
+<div class="foot" id="foot"></div>
+<script type="module">
+import { startScreen, currentUnit } from "./common.js";
+import { patientList } from "./fb.js";
+import { beepOverdue } from "./sound.js";
+import * as H from "./shared.js";
+const { esc } = H, $ = (i) => document.getElementById(i);
+let wasOver = null;
+startScreen((S, now) => {
+  const u = currentUnit(S), e = S.etat || {}, d = H.unitDelays(u); $("uName").textContent = u ? u.name + " — poste médical" : "Aucune unité ouverte";
+  const tn = H.TENSION[e.tension || "normal"]; $("tension").className = "chip " + tn.cls; $("tension").textContent = tn.label;
+  const all = patientList(S.patients).filter((p) => !e.unitId || !p.unit || p.unit === e.unitId);
+  const nx = H.pickNext(all, e, d); $("mode").textContent = nx.manual ? "📌 Prochain choisi manuellement" : "🤖 Ordre automatique";
+  const big = $("big"), p = nx.patient;
+  if (p) {
+    const w = H.waitInfo(p, now, d), tr = H.TRIAGE[p.triage];
+    big.className = "big " + (w.overdue ? "over" : w.ratio > .7 ? "mid" : "");
+    // minuteur : temps restant avant le délai cible (négatif = dépassé)
+    $("bigBody").innerHTML = `<div class="timer">${w.target === 0 ? "IMMÉDIAT" : H.fmtDuration(w.remaining)}</div>
+      <div class="sub">${w.overdue ? "délai cible dépassé" : "avant délai cible (" + d[p.triage] + " min)"}</div>
+      <div class="who"><span class="num">N° ${H.padNum(p.num)}</span> <span class="chip ${tr.cls}">${tr.label}</span></div>
+      <div style="font-size:1.6rem">${esc(p.motif || "")}${p.age ? " · " + esc(p.age) + " ans" : ""}${p.sex ? " · " + esc(p.sex) : ""}</div>
+      ${p.note ? `<div class="sub" style="font-size:1.2rem">📝 ${esc(p.note)}</div>` : ""}`;
+    if (wasOver === false && w.overdue) beepOverdue(); wasOver = w.overdue;
+  } else { big.className = "big"; $("bigBody").innerHTML = `<div class="timer" style="font-size:4rem">—</div><div class="sub">Personne en attente médecin</div>`; wasOver = null; }
+  $("queue").innerHTML = nx.queue.slice(0, 10).map((q, i) => {
+    const w = H.waitInfo(q, now, d), tr = H.TRIAGE[q.triage];
+    return `<div class="qi"><span class="mono">${i + 1}.</span><span class="chip ${tr.cls}">${tr.label}</span><span>${H.padNum(q.num)} · ${esc(q.motif || "")}</span><span class="mono" style="color:${w.overdue ? "var(--crit)" : "inherit"}">${w.overdue ? "+" : ""}${H.fmtMin(Math.abs(w.overdue ? w.elapsed - w.target : w.remaining))}</span></div>`;
+  }).join("") || '<div class="sub">File vide.</div>';
+  const k = H.kpis(all, now, d, Number(u?.ioaMin) || H.DEFAULT_IOA_MIN);
+  $("foot").innerHTML = `<div><b class="mono" style="font-size:2rem">${k.aTrier}</b><br><span class="sub">à trier</span></div>
+    <div><b class="mono" style="font-size:2rem">${k.attenteMed}</b><br><span class="sub">attente médecin (${k.overdueMed} hors délai)</span></div>
+    <div><span class="sub">Contacts</span><br>${esc(u?.contacts || "—").replace(/\n/g, "<br>")}</div>`;
+});
+</script></body></html>

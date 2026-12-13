@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boxes & lits — Urgences</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ header{display:flex;align-items:center;gap:20px;padding:10px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+ header h1{margin:0;font-family:var(--disp);text-transform:uppercase;font-size:2rem;flex:1}
+ .sum{display:flex;gap:14px;padding:12px 22px;font-family:var(--disp);text-transform:uppercase;font-size:1.5rem}
+ .sum span b{font-size:2.4rem;margin-right:6px}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:0 22px 22px}
+ .box{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:12px;min-height:150px;display:flex;flex-direction:column;gap:6px}
+ .box.free{border-color:var(--ok)}.box.occ{border-color:#3d5168}.box.clean{border-color:var(--warn);opacity:.85}.box.hs{opacity:.4;border-style:dashed}
+ .box h3{margin:0;font-family:var(--disp);text-transform:uppercase;font-size:1.5rem;display:flex;justify-content:space-between}
+ .box .state{font-weight:700;text-transform:uppercase;font-size:.85rem;letter-spacing:.06em}
+ .free .state{color:var(--ok)}.clean .state{color:var(--warn)}
+ .num{font-family:var(--mono);font-size:1.8rem}
+ .aval{margin:0 22px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;gap:30px;font-size:1.3rem}
+</style></head><body>
+<header><h1 id="uName">Boxes</h1><span id="tension" class="chip tn-ok" style="font-size:1.4rem">—</span></header>
+<div class="sum" id="sum"></div>
+<div class="aval" id="aval"></div>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { startScreen, currentUnit } from "./common.js";
+import { patientList } from "./fb.js";
+import * as H from "./shared.js";
+const { esc } = H, $ = (i) => document.getElementById(i);
+startScreen((S, now) => {
+  const u = currentUnit(S), e = S.etat || {}; $("uName").textContent = u ? u.name + " — boxes" : "Aucune unité ouverte";
+  const tn = H.TENSION[e.tension || "normal"]; $("tension").className = "chip " + tn.cls; $("tension").textContent = tn.label;
+  const all = patientList(S.patients).filter((p) => !e.unitId || !p.unit || p.unit === e.unitId);
+  const boxes = H.toArr(u?.boxes), occ = H.boxOccupancy(boxes, all), bs = e.boxStatus || {};
+  let free = 0, used = 0;
+  $("grid").innerHTML = boxes.map((b) => {
+    const p = occ[b.id], st = bs[b.id];
+    const cls = st === "hs" ? "hs" : st === "nettoyage" ? "clean" : p ? "occ" : "free";
+    if (cls === "free") free++; if (cls === "occ") used++;
+    const label = st === "hs" ? "Hors service" : st === "nettoyage" ? "Nettoyage" : p ? "Occupé" : "Libre";
+    const body = p && cls === "occ" ? `<div class="num">${H.padNum(p.num)} <span class="chip ${H.TRIAGE[p.triage]?.cls || "tnone"}">${H.TRIAGE[p.triage]?.label || "—"}</span></div>
+      <div>${esc(p.motif || "")}</div><div class="sub">${H.STATUS[p.status].label} · ${H.fmtMin(now - (p.seenAt || p.arrivalAt))}</div>` : "";
+    return `<div class="box ${cls}"><h3><span>${esc(b.name)}</span><span class="state">${label}</span></h3><span class="sub">${esc(H.BOX_TYPES[b.type] || "")}</span>${body}</div>`;
+  }).join("") || '<div class="sub" style="padding:20px">Aucune unité ouverte.</div>';
+  const lit = all.filter((p) => p.status === "attente_lit");
+  $("sum").innerHTML = `<span><b style="color:var(--ok)">${free}</b>libres</span><span><b>${used}</b>occupés</span>`;
+  $("aval").innerHTML = `<span>Lits d'aval disponibles : <b class="mono">${e.avalBeds ?? "—"}</b></span><span>Patients en attente de lit : <b class="mono" style="color:${lit.length >= 3 ? "var(--warn)" : "inherit"}">${lit.length}</b></span>
+    ${lit.length ? `<span class="sub">N° ${lit.map((p) => H.padNum(p.num)).join(", ")}</span>` : ""}`;
+});
+</script></body></html>

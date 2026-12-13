@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Régie — Urgences</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ body{padding-bottom:70px}
+ header{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 10px}
+ .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>.auto{flex:0 0 auto}
+ .tabs{display:flex;gap:4px;overflow:auto;margin-top:8px}.tabs button{flex:1;white-space:nowrap}
+ main{padding:10px;max-width:760px;margin:auto}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+ .card h3{margin:0 0 8px;font-family:var(--disp);text-transform:uppercase;font-size:1.25rem;letter-spacing:.04em}
+ .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+ .pt{border-left:6px solid var(--line)}
+ .pt.t1{border-color:var(--t1)}.pt.t2{border-color:var(--t2)}.pt.t3a{border-color:var(--t3a)}.pt.t3b{border-color:var(--t3b)}.pt.t4{border-color:var(--t4)}.pt.t5{border-color:var(--t5)}
+ .pt .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pt .num{font-family:var(--mono);font-size:1.3em;font-weight:500}
+ .pt .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.pt .acts select{width:auto;padding:5px 8px}
+ .chips{display:flex;gap:6px;overflow:auto;padding-bottom:6px}
+ #gate{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+ #gate>div{max-width:340px;width:100%}
+ .pinned{outline:2px solid var(--acc)}
+</style></head><body>
+
+<div id="gate"><div class="card">
+  <h3>Régie — Urgences</h3>
+  <label>Code d'accès</label><input id="pin" type="password" autocomplete="off" placeholder="Code">
+  <button class="btn pri" id="pinOk" style="width:100%;margin-top:10px">Entrer</button>
+  <div id="pinErr" class="sub" style="margin-top:6px"></div>
+</div></div>
+
+<div class="demo">DÉMO / FORMATION — ne saisir aucune donnée nominative réelle (voir README)</div>
+<header>
+  <div class="row">
+    <select id="unitSel"></select>
+    <button class="btn auto pri" id="openUnit">Ouvrir</button>
+    <button class="btn auto sm" id="soundBtn"></button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <span id="tensionBadge" class="chip tn-ok" style="flex:0 0 auto">—</span>
+    <span id="flags" class="sub" style="font-size:.85em"></span>
+    <span id="kpiLine" class="mono sub" style="flex:0 0 auto;font-size:.8em"></span>
+  </div>
+  <div class="tabs">
+    <button class="btn on" data-tab="pat">Patients</button>
+    <button class="btn" data-tab="svc">Service</button>
+    <button class="btn" data-tab="msg">Messages & alertes</button>
+    <button class="btn" data-tab="uni">Unités</button>
+    <a class="btn" href="base.html" style="text-decoration:none">🗄 Base</a>
+  </div>
+</header>
+
+<main>
+<!-- ====== PATIENTS ====== -->
+<section id="tab-pat">
+  <div class="card">
+    <h3>Nouvelle arrivée</h3>
+    <div class="grid2">
+      <div><label>Motif</label><select id="fMotif"></select></div>
+      <div><label>Mode d'arrivée</label><select id="fMode"></select></div>
+      <div><label>Âge (ans)</label><input id="fAge" type="number" min="0" max="120" inputmode="numeric"></div>
+      <div><label>Sexe</label><select id="fSexe"><option value="">—</option><option>F</option><option>M</option><option>Autre</option></select></div>
+    </div>
+    <label>Réf. interne (optionnel — initiales / n° de dossier, jamais le nom complet)</label><input id="fRef" maxlength="24">
+    <label>Note (optionnel)</label><input id="fNote" maxlength="120">
+    <button class="btn pri" id="addPt" style="width:100%;margin-top:10px">➕ Enregistrer l'arrivée</button>
+  </div>
+  <div class="card">
+    <h3>Prochain patient</h3>
+    <div id="nextBox" class="sub">—</div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="autoMode">🤖 Mode automatique</button></div>
+  </div>
+  <div class="chips" id="filters"></div>
+  <div id="ptList"></div>
+</section>
+
+<!-- ====== SERVICE ====== -->
+<section id="tab-svc" class="hide">
+  <div class="card"><h3>Niveau de tension</h3><div class="grid2" id="tensionBtns"></div></div>
+  <div class="card"><h3>Admissions</h3>
+    <div class="grid2"><button class="btn" id="btnSuspend">⏸ Suspendre</button><button class="btn danger" id="btnClose">✕ Fermer l'unité</button></div>
+    <div class="sub" style="margin-top:6px;font-size:.85em">Suspendre/fermer n'efface aucun patient.</div></div>
+  <div class="card"><h3>Pré-alerte d'arrivée</h3>
+    <label>Description (ex : SMUR – arrêt cardiaque, pompiers x2)</label><input id="preText">
+    <label>Arrivée estimée dans (min)</label><input id="preEta" type="number" min="0" value="10" inputmode="numeric">
+    <div class="grid2" style="margin-top:8px"><button class="btn pri" id="preOn">🚑 Annoncer</button><button class="btn" id="preOff">Arrivée / annuler</button></div></div>
+  <div class="card"><h3>Informations</h3>
+    <label>Lits d'aval disponibles (nombre)</label><input id="aval" type="number" min="0" inputmode="numeric">
+    <label>Attente indicative affichée en salle d'attente (texte libre, ex : « environ 2 h »)</label><input id="waitText" maxlength="60">
+    <button class="btn" id="saveInfo" style="margin-top:8px">Enregistrer</button></div>
+  <div class="card"><h3>Boxes (état)</h3><div id="boxCtl"></div></div>
+</section>
+
+<!-- ====== MESSAGES ====== -->
+<section id="tab-msg" class="hide">
+  <div class="card"><h3>Message à l'équipe</h3>
+    <div id="presets" class="chips"></div>
+    <input id="msgText" maxlength="90" placeholder="Message…" style="margin-top:6px">
+    <button class="btn pri" id="sendMsg" style="width:100%;margin-top:8px">📢 Afficher sur les écrans (20 s)</button></div>
+  <div class="card"><h3>Alerte</h3>
+    <div class="grid2" id="alertBtns"></div>
+    <button class="btn" id="alertOff" style="width:100%;margin-top:10px">✅ Lever l'alerte</button></div>
+</section>
+
+<!-- ====== UNITES ====== -->
+<section id="tab-uni" class="hide">
+  <div class="card"><h3>Éditer une unité</h3>
+    <select id="uSel"></select>
+    <label>Nom</label><input id="uName">
+    <label>Boxes — une par ligne : nom ; type (box / sauv / soins / fauteuil)</label><textarea id="uBoxes" rows="7"></textarea>
+    <label>Délais max avant prise en charge médicale (minutes) — à valider selon le protocole de l'établissement</label>
+    <div class="grid4" id="uDelays"></div>
+    <label>Délai cible arrivée → tri (min)</label><input id="uIoa" type="number" min="1" inputmode="numeric">
+    <label>Contacts utiles (affichés au poste médical)</label><textarea id="uContacts" rows="3"></textarea>
+    <div class="grid2" style="margin-top:10px"><button class="btn pri" id="uSave">💾 Enregistrer</button><button class="btn" id="uNew">➕ Nouvelle unité</button></div>
+    <button class="btn danger" id="uDel" style="width:100%;margin-top:8px">Supprimer l'unité (les patients sont conservés)</button>
+  </div>
+</section>
+</main>
+
+<script type="module">
+import { P, watchAll, update, set, push as fbPush, remove, runTransaction, patientList } from "./fb.js";
+import { CONTROL_PIN } from "./config.js";
+import { initSoundButton } from "./sound.js";
+import * as H from "./shared.js";
+const { esc } = H;
+const $ = (id) => document.getElementById(id);
+
+// ---- accès par code (simple verrou client, voir README) ----
+const gate = () => {
+  if (sessionStorage.getItem("urg_pin_ok") === "1") { $("gate").remove(); return; }
+  const go = () => { if ($("pin").value === CONTROL_PIN) { sessionStorage.setItem("urg_pin_ok", "1"); $("gate").remove(); } else $("pinErr").textContent = "Code incorrect"; };
+  $("pinOk").onclick = go; $("pin").onkeydown = (e) => e.key === "Enter" && go();
+};
+gate();
+initSoundButton($("soundBtn"));
+
+let S = { etat: {}, unites: {}, patients: {} };
+let filter = "all", editingUnit = null;
+const now = () => Date.now();
+const etat = () => S.etat || {};
+const unit = () => { const id = etat().unitId; return id && S.unites[id] ? { id, ...S.unites[id] } : null; };
+const delays = () => H.unitDelays(unit());
+const ioaMin = () => Number(unit()?.ioaMin) || H.DEFAULT_IOA_MIN;
+const setEtat = (o) => update(P("etat"), o);
+const upd = (id, o) => update(P("patients/" + id), o);
+
+// ---- navigation ----
+document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+  for (const t of ["pat", "svc", "msg", "uni"]) $("tab-" + t).classList.toggle("hide", t !== b.dataset.tab);
+  if (b.dataset.tab === "uni") fillUnitForm();
+});
+
+// ---- initialisation des listes statiques ----
+$("fMotif").innerHTML = H.MOTIFS.map((m) => `<option>${esc(m)}</option>`).join("");
+$("fMode").innerHTML = Object.entries(H.ARRIVAL_MODES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+$("presets").innerHTML = H.MESSAGE_PRESETS.map((m) => `<button class="btn sm" data-preset="${esc(m)}">${esc(m)}</button>`).join("");
+$("tensionBtns").innerHTML = Object.entries(H.TENSION).map(([k, v]) => `<button class="btn" data-tension="${k}"><span class="chip ${v.cls}">${v.label}</span></button>`).join("");
+const ALERTS = [["PLAN BLANC", "Plan blanc déclenché"], ["INCENDIE", "Évacuation — suivre les consignes"], ["AGRESSION", "Appeler la sécurité"], ["AFFLUX", "Afflux massif de victimes"]];
+$("alertBtns").innerHTML = ALERTS.map(([t, d], i) => `<button class="btn danger" data-alert="${i}">🚨 ${t}</button>`).join("");
+
+// ---- écoute ----
+watchAll((s) => { S = s; render(); });
+setInterval(() => render(), 15000);
+
+async function ensureDefaultUnit() {
+  if (Object.keys(S.unites || {}).length) return;
+  const r = fbPush(P("unites")); await set(r, H.defaultUnit());
+}
+setTimeout(ensureDefaultUnit, 2500);
+
+// ---- rendu ----
+function render() {
+  const t = now(), pts = patientList(S.patients).filter((p) => !etat().unitId || !p.unit || p.unit === etat().unitId);
+  // sélecteur d'unité
+  const sel = $("unitSel"), cur = sel.value;
+  sel.innerHTML = Object.entries(S.unites || {}).map(([id, u]) => `<option value="${id}">${esc(u.name)}</option>`).join("");
+  sel.value = etat().unitId && S.unites[etat().unitId] ? etat().unitId : (cur || sel.options[0]?.value || "");
+  // état
+  const tn = H.TENSION[etat().tension || "normal"];
+  $("tensionBadge").className = "chip " + tn.cls; $("tensionBadge").textContent = tn.label;
+  $("flags").textContent = [etat().closed ? "UNITÉ FERMÉE" : "", etat().suspended ? "ADMISSIONS SUSPENDUES" : ""].filter(Boolean).join(" · ");
+  $("btnSuspend").textContent = etat().suspended ? "▶ Reprendre" : "⏸ Suspendre";
+  $("btnClose").textContent = etat().closed ? "↺ Rouvrir l'unité" : "✕ Fermer l'unité";
+  const k = H.kpis(pts, t, delays(), ioaMin());
+  $("kpiLine").textContent = `${k.present} présents · ${k.aTrier} à trier · ${k.attenteMed} att.`;
+  // ne jamais écraser une saisie non enregistrée (champ « modifié »)
+  if (!$("aval").dataset.dirty) $("aval").value = etat().avalBeds ?? "";
+  if (!$("waitText").dataset.dirty) $("waitText").value = etat().waitText ?? "";
+  // prochain patient
+  const nx = H.pickNext(pts, etat(), delays());
+  $("nextBox").innerHTML = nx.patient
+    ? `<span class="mono">N° ${H.padNum(nx.patient.num)}</span> <span class="chip ${H.TRIAGE[nx.patient.triage].cls}">${H.TRIAGE[nx.patient.triage].label}</span> ${esc(nx.patient.motif || "")} ${nx.manual ? "📌 <b>manuel</b>" : "🤖 auto"} <div class="sub">${nx.queue.length} en file</div>`
+    : "Aucun patient en attente médecin.";
+  $("autoMode").classList.toggle("on", etat().cueMode !== "manual");
+  // filtres
+  const FIL = [["all", "Tous"], ["attente_tri", "À trier"], ["attente_med", "Att. médecin"], ["en_soins", "En soins"], ["examens", "Examens"], ["avis", "Avis"], ["attente_lit", "Att. lit"]];
+  $("filters").innerHTML = FIL.map(([k2, l]) => `<button class="btn sm ${filter === k2 ? "on" : ""}" data-filter="${k2}">${l}${k2 !== "all" ? " (" + pts.filter((p) => p.status === k2).length + ")" : ""}</button>`).join("");
+  // liste
+  const act = pts.filter((p) => p.status !== "sorti" && (filter === "all" || p.status === filter));
+  const order = { attente_tri: 0, attente_med: 1, en_soins: 2, examens: 3, avis: 4, attente_lit: 5 };
+  act.sort((a, b) => order[a.status] - order[b.status] || (a.arrivalAt - b.arrivalAt));
+  if (document.activeElement?.closest?.("#ptList")) return; // ne pas casser une saisie en cours
+  $("ptList").innerHTML = act.map((p) => ptCard(p, t, nx)).join("") || `<div class="card sub">Aucun patient.</div>`;
+  renderBoxCtl(pts);
+}
+
+function ptCard(p, t, nx) {
+  const tr = H.TRIAGE[p.triage], d = delays(), u = unit();
+  let prog = "", info = "";
+  if (p.status === "attente_med" && tr) {
+    const w = H.waitInfo(p, t, d); const r = Math.min(w.ratio, 1) * 100;
+    prog = `<div class="bar ${w.overdue ? "over" : w.ratio > .7 ? "mid" : ""}"><i style="width:${r}%"></i></div>`;
+    info = `${H.fmtMin(w.elapsed)} / cible ${d[p.triage]} min${w.overdue ? " ⚠ dépassé" : ""}`;
+  } else if (p.status === "attente_tri") {
+    const w = H.triageWaitInfo(p, t, ioaMin());
+    prog = `<div class="bar ${w.overdue ? "over" : w.ratio > .7 ? "mid" : ""}"><i style="width:${Math.min(w.ratio, 1) * 100}%"></i></div>`;
+    info = `${H.fmtMin(w.elapsed)} depuis l'arrivée${w.overdue ? " ⚠" : ""}`;
+  } else info = `Arrivé ${H.fmtTime(p.arrivalAt)}` + (p.seenAt ? ` · soins ${H.fmtTime(p.seenAt)}` : "");
+  const boxes = H.toArr(u?.boxes), occ = H.boxOccupancy(boxes, patientList(S.patients));
+  const boxOpts = `<option value="">Box…</option>` + boxes.filter((b) => !occ[b.id] && !(etat().boxStatus || {})[b.id] || b.id === p.box).map((b) => `<option value="${b.id}" ${b.id === p.box ? "selected" : ""}>${esc(b.name)}</option>`).join("");
+  const primary = p.status === "attente_tri" ? (p.triage ? `<button class="btn pri sm" data-act="toMed" data-id="${p.id}">✔ Trié → att. médecin</button>` : `<span class="sub">Choisir le tri →</span>`)
+    : p.status === "attente_med" ? `<button class="btn sm" data-act="pin" data-id="${p.id}">📌 Prochain</button>`
+    : p.status === "attente_lit" ? "" : `<button class="btn sm" data-act="recall" data-id="${p.id}">📣 Rappeler</button>`;
+  const stBtns = ["en_soins", "examens", "avis", "attente_lit"].filter((s) => s !== p.status && p.triage).map((s) => `<button class="btn sm" data-act="status" data-st="${s}" data-id="${p.id}">${H.STATUS[s].short}</button>`).join("");
+  const triOpts = `<option value="">Tri…</option>` + H.TRIAGE_ORDER.map((k) => `<option value="${k}" ${k === p.triage ? "selected" : ""}>${H.TRIAGE[k].label}</option>`).join("");
+  const outOpts = Object.entries(H.OUTCOMES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  return `<div class="card pt ${tr ? tr.cls : ""} ${etat().manualNextId === p.id && etat().cueMode === "manual" ? "pinned" : ""}">
+    <div class="top"><span class="num">N° ${H.padNum(p.num)}</span>
+      <span class="chip ${tr ? tr.cls : "tnone"}">${tr ? tr.label : "Non trié"}</span>
+      <span class="st ${H.STATUS[p.status].cls}">${H.STATUS[p.status].label}</span>
+      ${p.box ? `<span class="st">${esc(p.boxName || p.box)}</span>` : ""}</div>
+    <div style="margin:4px 0">${esc(p.motif || "")}${p.age ? " · " + esc(p.age) + " ans" : ""}${p.sex ? " · " + esc(p.sex) : ""}${p.ref ? ` · <span class="mono">${esc(p.ref)}</span>` : ""}</div>
+    ${p.note ? `<div class="sub">📝 ${esc(p.note)}</div>` : ""}
+    <div class="sub" style="font-size:.85em;margin-bottom:4px">${info}</div>${prog}
+    <div class="acts">
+      <select data-act="triage" data-id="${p.id}">${triOpts}</select>
+      ${primary}
+      ${p.triage && p.status !== "attente_lit" ? `<select data-act="box" data-id="${p.id}">${boxOpts}</select>` : ""}
+      ${stBtns}
+    </div>
+    <div class="acts">
+      <select data-act="outcome" data-id="${p.id}"><option value="">Sortie…</option>${outOpts}</select>
+      <button class="btn sm" data-act="edit" data-id="${p.id}">✏ Modifier</button>
+    </div></div>`;
+}
+
+function renderBoxCtl(pts) {
+  const u = unit(); if (!u) { $("boxCtl").innerHTML = '<span class="sub">Ouvrez une unité.</span>'; return; }
+  const occ = H.boxOccupancy(H.toArr(u.boxes), pts), bs = etat().boxStatus || {};
+  $("boxCtl").innerHTML = H.toArr(u.boxes).map((b) => `<div class="row" style="margin-bottom:6px"><span>${esc(b.name)} ${occ[b.id] ? "· occupé N° " + H.padNum(occ[b.id].num) : ""}</span>
+    <select data-boxst="${b.id}" class="auto" style="width:auto"><option value="">Normal</option><option value="nettoyage" ${bs[b.id] === "nettoyage" ? "selected" : ""}>Nettoyage</option><option value="hs" ${bs[b.id] === "hs" ? "selected" : ""}>Hors service</option></select></div>`).join("");
+}
+
+// ---- événements (délégation) ----
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("button"); if (!el) return;
+  el.blur(); setTimeout(render, 300);
+  const id = el.dataset.id, t = now();
+  if (el.dataset.filter) { filter = el.dataset.filter; return render(); }
+  if (el.dataset.tension) return setEtat({ tension: el.dataset.tension });
+  if (el.dataset.preset) { $("msgText").value = el.dataset.preset; return; }
+  if (el.dataset.alert != null) { const [ty, tx] = ALERTS[el.dataset.alert]; return setEtat({ alert: { active: true, type: ty, text: tx, ts: t } }); }
+  const p = id ? { ...S.patients[id], id } : null;
+  switch (el.dataset.act) {
+    case "toMed": return upd(id, { status: "attente_med" });
+    case "pin": return setEtat({ cueMode: "manual", manualNextId: id });
+    case "recall": return upd(id, { callAt: t });
+    case "status": return upd(id, H.statusPatch(p, el.dataset.st, t));
+    case "edit": {
+      const ref = prompt("Réf. interne (initiales / n° dossier, pas de nom complet)", p.ref || ""); if (ref === null) return;
+      const note = prompt("Note", p.note || ""); if (note === null) return;
+      return upd(id, { ref, note });
+    }
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target, id = el.dataset.id, t = now();
+  el.blur(); setTimeout(render, 0); // libère le focus pour que la liste se rafraîchisse
+  if (el.dataset.boxst != null) { const bs = { ...(etat().boxStatus || {}) }; if (el.value) bs[el.dataset.boxst] = el.value; else delete bs[el.dataset.boxst]; return set(P("etat/boxStatus"), Object.keys(bs).length ? bs : null); }
+  if (!id) return;
+  const p = { ...S.patients[id], id };
+  if (el.dataset.act === "triage") {
+    if (!el.value) return;
+    const patch = { triage: el.value }; if (!p.triageAt) patch.triageAt = t;
+    return upd(id, patch);
+  }
+  if (el.dataset.act === "box") {
+    if (!el.value) return;
+    const b = H.toArr(unit()?.boxes).find((x) => x.id === el.value);
+    const st = p.status === "attente_med" || p.status === "attente_tri" || p.status === "attente_lit" ? "en_soins" : p.status;
+    return upd(id, H.statusPatch(p, st, t, { box: el.value, boxName: b?.name || el.value, callAt: t }));
+  }
+  if (el.dataset.act === "outcome") {
+    if (!el.value) return;
+    if (!confirm("Enregistrer la sortie du N° " + H.padNum(p.num) + " : " + H.OUTCOMES[el.value] + " ?")) { el.value = ""; return; }
+    return upd(id, H.statusPatch(p, "sorti", t, { outcome: el.value }));
+  }
+});
+
+$("autoMode").onclick = () => setEtat({ cueMode: "auto", manualNextId: null });
+$("openUnit").onclick = async () => {
+  const id = $("unitSel").value; if (!id) return;
+  await setEtat({ unitId: id, tension: etat().tension || "normal", suspended: false, closed: false, cueMode: "auto", manualNextId: null, openedAt: now() });
+};
+$("btnSuspend").onclick = () => setEtat({ suspended: !etat().suspended });
+$("btnClose").onclick = () => { if (!etat().closed && !confirm("Fermer l'unité ? Les patients présents sont conservés.")) return; setEtat({ closed: !etat().closed }); };
+for (const i of ["aval", "waitText"]) $(i).addEventListener("input", () => ($(i).dataset.dirty = "1"));
+$("saveInfo").onclick = async () => {
+  await setEtat({ avalBeds: $("aval").value === "" ? null : Number($("aval").value), waitText: $("waitText").value.trim() || null });
+  delete $("aval").dataset.dirty; delete $("waitText").dataset.dirty;
+};
+$("preOn").onclick = () => setEtat({ preAlert: { active: true, text: $("preText").value.trim() || "patient en route", eta: now() + (Number($("preEta").value) || 0) * 60000, ts: now() } });
+$("preOff").onclick = () => setEtat({ preAlert: { active: false, ts: now() } });
+$("sendMsg").onclick = () => { const v = $("msgText").value.trim(); if (!v) return; setEtat({ message: { text: v, ts: now() } }); $("msgText").value = ""; };
+$("alertOff").onclick = () => setEtat({ alert: { active: false, ts: now() } });
+
+$("addPt").onclick = async () => {
+  const t = now(), day = H.dayKey(t);
+  $("addPt").disabled = true;
+  try {
+    const res = await runTransaction(P("counters/" + day), (n) => (n || 0) + 1);
+    const num = res.snapshot.val();
+    const r = fbPush(P("patients"));
+    await set(r, {
+      num, day, arrivalAt: t, unit: etat().unitId || null, status: "attente_tri",
+      motif: $("fMotif").value, arrivalMode: $("fMode").value,
+      age: $("fAge").value ? Number($("fAge").value) : null, sex: $("fSexe").value || null,
+      ref: $("fRef").value.trim() || null, note: $("fNote").value.trim() || null,
+    });
+    for (const f of ["fAge", "fRef", "fNote"]) $(f).value = ""; $("fSexe").value = "";
+    $("addPt").textContent = "✔ N° " + H.padNum(num) + " enregistré"; setTimeout(() => ($("addPt").textContent = "➕ Enregistrer l'arrivée"), 2000);
+  } finally { $("addPt").disabled = false; }
+};
+
+// ---- unités ----
+function fillUnitForm(id) {
+  const ids = Object.keys(S.unites || {});
+  $("uSel").innerHTML = ids.map((i) => `<option value="${i}">${esc(S.unites[i].name)}</option>`).join("");
+  editingUnit = id !== undefined ? id : (editingUnit && S.unites[editingUnit] ? editingUnit : (etat().unitId || ids[0] || null));
+  if (editingUnit) $("uSel").value = editingUnit;
+  const u = editingUnit && S.unites[editingUnit] ? S.unites[editingUnit] : H.defaultUnit();
+  $("uName").value = u.name; $("uBoxes").value = H.toArr(u.boxes).map((b) => `${b.name};${b.type || "box"}`).join("\n");
+  const d = H.unitDelays(u);
+  $("uDelays").innerHTML = H.TRIAGE_ORDER.map((k) => `<div><label>${H.TRIAGE[k].label}</label><input data-delay="${k}" type="number" min="0" value="${d[k]}"></div>`).join("");
+  $("uIoa").value = u.ioaMin || H.DEFAULT_IOA_MIN; $("uContacts").value = u.contacts || "";
+}
+$("uSel").onchange = () => fillUnitForm($("uSel").value);
+$("uNew").onclick = () => { editingUnit = null; $("uSel").value = ""; const u = H.defaultUnit(); u.name = "Nouvelle unité"; fillUnitForm(null); $("uName").value = "Nouvelle unité"; };
+$("uSave").onclick = async () => {
+  const boxes = $("uBoxes").value.split("\n").map((l) => l.trim()).filter(Boolean).map((l, i) => { const [n, ty] = l.split(";").map((s) => s.trim()); return { id: "b" + (i + 1), name: n, type: H.BOX_TYPES[ty] ? ty : "box" }; });
+  const delays = {}; document.querySelectorAll("[data-delay]").forEach((i) => delays[i.dataset.delay] = Math.max(0, Number(i.value) || 0));
+  const data = { name: $("uName").value.trim() || "Unité", boxes, delays, ioaMin: Math.max(1, Number($("uIoa").value) || H.DEFAULT_IOA_MIN), contacts: $("uContacts").value };
+  if (editingUnit) await set(P("unites/" + editingUnit), data); else { const r = fbPush(P("unites")); await set(r, data); editingUnit = r.key; }
+  $("uSave").textContent = "✔ Enregistré"; setTimeout(() => ($("uSave").textContent = "💾 Enregistrer"), 1500);
+};
+$("uDel").onclick = async () => {
+  if (!editingUnit || !confirm("Supprimer cette unité ? Les patients enregistrés sont conservés dans la base.")) return;
+  await remove(P("unites/" + editingUnit)); if (etat().unitId === editingUnit) await setEtat({ unitId: null }); editingUnit = null; fillUnitForm();
+};
+</script></body></html>

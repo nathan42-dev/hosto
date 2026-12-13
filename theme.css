@@ -1,0 +1,47 @@
+:root{
+  --bg:#0d141c;--panel:#141d28;--panel2:#1a2535;--line:#233041;--txt:#e8eef5;--sub:#8aa0b6;--acc:#2dd4bf;
+  --t1:#e5484d;--t2:#f76b15;--t3a:#f5c400;--t3b:#a7c957;--t4:#30a46c;--t5:#5b8def;
+  --ok:#30a46c;--warn:#f5a524;--high:#f76b15;--crit:#e5484d;
+  --disp:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--body:"Barlow",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--body);font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+.disp{font-family:var(--disp);letter-spacing:.02em;text-transform:uppercase}
+.mono{font-family:var(--mono)}.sub{color:var(--sub)}.hide{display:none!important}
+
+/* pastilles de triage — toujours avec un texte, jamais la couleur seule */
+.chip{display:inline-block;padding:2px 9px;border-radius:5px;font-family:var(--disp);font-weight:700;font-size:1.05em;letter-spacing:.03em;text-transform:uppercase;color:#fff;white-space:nowrap}
+.t1{background:var(--t1)}.t2{background:var(--t2)}.t3a{background:var(--t3a);color:#241a00}.t3b{background:var(--t3b);color:#1c2600}.t4{background:var(--t4)}.t5{background:var(--t5)}
+.tnone{background:#3a4859}
+.st{display:inline-block;padding:2px 8px;border-radius:5px;font-size:.78em;font-weight:600;border:1px solid var(--line);background:var(--panel2);color:var(--sub);white-space:nowrap}
+.s-med{color:#ffd37a;border-color:#6b5320}.s-soins{color:#7ee7d6;border-color:#1d6b60}.s-exam{color:#9cc2ff;border-color:#2c4f87}.s-avis{color:#c9a6ff;border-color:#5a3d8a}.s-lit{color:#ffb38a;border-color:#7a4423}.s-tri{color:#fff;border-color:#55657a}
+
+.tn-ok{background:var(--ok)}.tn-warn{background:var(--warn);color:#241a00}.tn-high{background:var(--high)}.tn-crit{background:var(--crit);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.65}}
+
+/* barre de progression vers le délai cible : la signature de l'interface */
+.bar{height:7px;border-radius:4px;background:#0a1017;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--ok);transition:width .6s}
+.bar.mid>i{background:var(--warn)}.bar.over>i{background:var(--crit)}
+
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:9px 13px;cursor:pointer;font-weight:600}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--acc);color:#04201c;border-color:var(--acc)}
+.btn.danger{background:#3a1519;border-color:#7a2a31;color:#ffb4b8}
+.btn.sm{padding:5px 9px;font-size:.85em}.btn.on{border-color:var(--acc);color:var(--acc)}
+input,select,textarea{background:#0f1721;border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+label{display:block;font-size:.8em;color:var(--sub);margin:8px 0 3px}
+
+.demo{background:#3a2a05;color:#ffd37a;font-size:.8em;padding:6px 12px;text-align:center;border-bottom:1px solid #6b5320}
+
+/* superpositions communes aux écrans */
+.ov{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:5vw}
+.ov.show{display:flex}
+.ov h1{font-family:var(--disp);text-transform:uppercase;font-size:min(9vw,8rem);margin:0;line-height:1}
+.ov p{font-size:min(4vw,2.4rem);margin:1rem 0 0}
+#ovAlert{background:#7d0f16;color:#fff;animation:pulse 1s infinite;z-index:60}
+#ovMsg{background:#0b3b52;color:#fff}
+.prebanner{position:fixed;left:0;right:0;top:0;z-index:40;background:#a04a00;color:#fff;text-align:center;padding:10px;font-family:var(--disp);text-transform:uppercase;font-size:clamp(1.2rem,3vw,2.4rem);display:none}
+.prebanner.show{display:block}
+.pad-top{padding-top:60px}

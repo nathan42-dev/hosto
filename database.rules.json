@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "urgences": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

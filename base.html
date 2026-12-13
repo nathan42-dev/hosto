@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base patients — Urgences</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ main{max-width:1100px;margin:auto;padding:12px}
+ h1{font-family:var(--disp);text-transform:uppercase;margin:6px 0}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+ .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end}
+ .filters .q{grid-column:span 2}
+ .stats{display:flex;gap:18px;flex-wrap:wrap}.stats div{min-width:110px}.stats b{font-family:var(--disp);font-size:1.9rem;display:block;line-height:1.1}
+ table{width:100%;border-collapse:collapse;font-size:.92rem}
+ th{text-align:left;color:var(--sub);font-weight:600;padding:6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+ td{padding:7px 6px;border-bottom:1px solid var(--line)}
+ tr.row{cursor:pointer}tr.row:hover{background:var(--panel2)}
+ .scroll{overflow:auto;max-height:60vh}
+ #detail{position:fixed;right:0;top:0;bottom:0;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line);padding:16px;overflow:auto;transform:translateX(100%);transition:transform .2s;z-index:30}
+ #detail.show{transform:none}
+ .tl{border-left:2px solid var(--acc);margin:10px 0 10px 6px;padding-left:12px}
+ .tl div{margin-bottom:8px}.tl .mono{color:var(--acc)}
+ #gate{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+ #gate>div{max-width:340px;width:100%}
+</style></head><body>
+<div id="gate"><div class="card"><h1>Base patients</h1>
+  <label>Code d'accès</label><input id="pin" type="password" autocomplete="off">
+  <button class="btn pri" id="pinOk" style="width:100%;margin-top:10px">Entrer</button><div id="pinErr" class="sub"></div></div></div>
+<div class="demo">DÉMO / FORMATION — ne saisir aucune donnée nominative réelle (voir README)</div>
+<main>
+  <div class="row" style="display:flex;gap:10px;align-items:center"><h1 style="flex:1">🗄 Base patients</h1><a class="btn" href="control.html" style="text-decoration:none">← Régie</a></div>
+  <div class="card"><div class="filters">
+    <div class="q"><label>Recherche (n° de passage, réf., motif, note, devenir…)</label><input id="q" placeholder="ex : 042, thoracique, MD"></div>
+    <div><label>Du</label><input id="from" type="date"></div><div><label>Au</label><input id="to" type="date"></div>
+    <div><label>Tri</label><select id="fTri"></select></div>
+    <div><label>Statut</label><select id="fSt"></select></div>
+    <div><label>Devenir</label><select id="fOut"></select></div>
+    <div><label>Unité</label><select id="fUnit"></select></div>
+    <div><button class="btn" id="reset" style="width:100%">Réinitialiser</button></div>
+    <div><button class="btn pri" id="csv" style="width:100%">⬇ Export CSV</button></div>
+  </div></div>
+  <div class="card stats" id="stats"></div>
+  <div class="card"><div class="scroll"><table><thead><tr><th>N°</th><th>Jour</th><th>Arrivée</th><th>Tri</th><th>Motif</th><th>Âge</th><th>Réf.</th><th>Statut</th><th>Délai soins</th><th>Durée</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="sub" id="more" style="margin-top:6px"></div></div>
+</main>
+<aside id="detail"></aside>
+
+<script type="module">
+import { P, onValue, update, remove, patientList } from "./fb.js";
+import { CONTROL_PIN } from "./config.js";
+import * as H from "./shared.js";
+const { esc } = H, $ = (i) => document.getElementById(i);
+if (sessionStorage.getItem("urg_pin_ok") === "1") $("gate").remove();
+else { const go = () => { if ($("pin").value === CONTROL_PIN) { sessionStorage.setItem("urg_pin_ok", "1"); $("gate").remove(); } else $("pinErr").textContent = "Code incorrect"; }; $("pinOk").onclick = go; $("pin").onkeydown = (e) => e.key === "Enter" && go(); }
+
+const opt = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
+$("fTri").innerHTML = opt("", "Tous") + H.TRIAGE_ORDER.map((k) => opt(k, H.TRIAGE[k].label)).join("");
+$("fSt").innerHTML = opt("", "Tous") + Object.entries(H.STATUS).map(([k, v]) => opt(k, v.label)).join("");
+$("fOut").innerHTML = opt("", "Tous") + Object.entries(H.OUTCOMES).map(([k, v]) => opt(k, v)).join("");
+
+let patients = {}, unites = {}, selected = null, detailDirty = false; // detailDirty : saisie non enregistrée dans la fiche
+const LIMIT = 200;
+onValue(P("patients"), (s) => { patients = s.val() || {}; render(); });
+onValue(P("unites"), (s) => { unites = s.val() || {}; $("fUnit").innerHTML = opt("", "Toutes") + Object.entries(unites).map(([id, u]) => opt(id, u.name)).join(""); render(); });
+["q", "from", "to", "fTri", "fSt", "fOut", "fUnit"].forEach((i) => $(i).addEventListener("input", render));
+$("reset").onclick = () => { ["q", "from", "to", "fTri", "fSt", "fOut", "fUnit"].forEach((i) => ($(i).value = "")); render(); };
+
+const filters = () => ({ q: $("q").value.trim(), from: $("from").value, to: $("to").value, triage: $("fTri").value, status: $("fSt").value, outcome: $("fOut").value, unit: $("fUnit").value });
+const result = () => H.searchPatients(patientList(patients), filters());
+
+function render() {
+  const res = result(), st = H.stats(res);
+  $("stats").innerHTML = `<div><b>${st.count}</b><span class="sub">passages</span></div>
+    <div><b>${st.medianToCare == null ? "—" : H.fmtMin(st.medianToCare)}</b><span class="sub">délai médian arrivée→soins</span></div>
+    <div><b>${st.medianTotal == null ? "—" : H.fmtMin(st.medianTotal)}</b><span class="sub">durée médiane de passage</span></div>
+    ${H.TRIAGE_ORDER.map((k) => `<div><b><span class="chip ${H.TRIAGE[k].cls}" style="font-size:.7em">${H.TRIAGE[k].label}</span> ${st.byTriage[k]}</b></div>`).join("")}`;
+  $("rows").innerHTML = res.slice(0, LIMIT).map((p) => {
+    const tr = H.TRIAGE[p.triage];
+    return `<tr class="row" data-id="${p.id}"><td class="mono">${H.padNum(p.num)}</td><td>${(p.day || H.dayKey(p.arrivalAt)).split("-").reverse().join("/")}</td><td>${H.fmtTime(p.arrivalAt)}</td>
+      <td>${tr ? `<span class="chip ${tr.cls}">${tr.label}</span>` : "—"}</td><td>${esc(p.motif || "")}</td><td>${esc(p.age ?? "")}</td><td class="mono">${esc(p.ref || "")}</td>
+      <td><span class="st ${H.STATUS[p.status]?.cls}">${H.STATUS[p.status]?.label || ""}</span>${p.outcome ? " " + esc(H.OUTCOMES[p.outcome]) : ""}</td>
+      <td>${p.seenAt ? H.fmtMin(p.seenAt - p.arrivalAt) : "—"}</td><td>${p.exitAt ? H.fmtMin(p.exitAt - p.arrivalAt) : "—"}</td></tr>`;
+  }).join("") || `<tr><td colspan="10" class="sub">Aucun passage ne correspond.</td></tr>`;
+  $("more").textContent = res.length > LIMIT ? `Affichage des ${LIMIT} plus récents sur ${res.length} — affinez la recherche ou exportez en CSV.` : "";
+  if (selected && patients[selected]) { if (!detailDirty) detail(selected); } else if (selected) closeDetail();
+}
+
+function detail(id) {
+  selected = id; detailDirty = false; const p = { ...patients[id], id }, tr = H.TRIAGE[p.triage];
+  const u = unites[p.unit];
+  $("detail").classList.add("show");
+  $("detail").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h1 class="mono">N° ${H.padNum(p.num)}</h1><button class="btn sm" id="dClose">✕</button></div>
+    <div>${tr ? `<span class="chip ${tr.cls}">${tr.label}</span>` : ""} <span class="st ${H.STATUS[p.status]?.cls}">${H.STATUS[p.status]?.label}</span> ${p.outcome ? esc(H.OUTCOMES[p.outcome]) : ""}</div>
+    <p>${esc(p.motif || "—")}${p.age != null ? " · " + esc(p.age) + " ans" : ""}${p.sex ? " · " + esc(p.sex) : ""}<br><span class="sub">${esc(u?.name || "Unité inconnue")} · ${(p.day || "").split("-").reverse().join("/")}</span></p>
+    <div class="tl">${H.timeline(p).map((e) => `<div><span class="mono">${H.fmtTime(e.t)}</span> ${esc(e.label)}</div>`).join("")}</div>
+    <label>Réf. interne</label><input id="dRef" value="${esc(p.ref || "")}" maxlength="24">
+    <label>Note</label><textarea id="dNote" rows="3" maxlength="300">${esc(p.note || "")}</textarea>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="dSave" style="flex:1">💾 Enregistrer</button><button class="btn danger" id="dDel">🗑 Supprimer</button></div>`;
+  $("dClose").onclick = closeDetail;
+  $("dRef").oninput = $("dNote").oninput = () => { detailDirty = true; };
+  $("dSave").onclick = async () => { await update(P("patients/" + id), { ref: $("dRef").value.trim() || null, note: $("dNote").value.trim() || null }); detailDirty = false; $("dSave").textContent = "✔ Enregistré"; };
+  $("dDel").onclick = async () => {
+    if (!confirm("Supprimer définitivement le passage N° " + H.padNum(p.num) + " du " + (p.day || "") + " ? Action irréversible.")) return;
+    await remove(P("patients/" + id)); closeDetail();
+  };
+}
+function closeDetail() { selected = null; detailDirty = false; $("detail").classList.remove("show"); }
+$("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr.row"); if (tr) detail(tr.dataset.id); });
+$("csv").onclick = () => {
+  const blob = new Blob([H.toCSV(result())], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "urgences-" + H.dayKey(Date.now()) + ".csv"; a.click(); URL.revokeObjectURL(a.href);
+};
+</script></body></html>

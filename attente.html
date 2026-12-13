@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salle d'attente — Urgences</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<style>
+ body{text-align:center;min-height:100vh;display:flex;flex-direction:column}
+ h1{font-family:var(--disp);text-transform:uppercase;font-size:min(8vw,4.5rem);margin:22px 0 4px}
+ .calls{flex:1;display:flex;flex-direction:column;gap:14px;padding:10px 6vw;justify-content:center}
+ .call{background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:20px;font-family:var(--disp);text-transform:uppercase;font-size:min(9vw,5rem);display:flex;justify-content:space-around;align-items:center}
+ .call.new{border-color:var(--acc);animation:pulse 1s 3}
+ .call small{display:block;font-size:.3em;color:var(--sub)}
+ .info{padding:18px 6vw;font-size:min(3.4vw,1.8rem);color:var(--sub)}
+ .wait{font-size:min(5vw,2.6rem);color:var(--txt);margin-bottom:8px}
+ .closedmsg{background:#3a2a05;color:#ffd37a;padding:14px;font-size:1.6rem}
+</style></head><body>
+<h1>Salle d'attente</h1>
+<div id="status"></div>
+<div class="calls" id="calls"></div>
+<div class="info"><div class="wait" id="wait"></div>
+  Les patients sont reçus selon la gravité de leur état et non selon l'ordre d'arrivée.<br>
+  Si votre état s'aggrave, prévenez immédiatement l'accueil.</div>
+<script type="module">
+import { startScreen } from "./common.js";
+import { patientList } from "./fb.js";
+import { beepCall } from "./sound.js";
+import * as H from "./shared.js";
+const $ = (i) => document.getElementById(i), CALL_MS = 3 * 60000;
+let seenCall = new Set(), first = true;
+// Écran public : uniquement des numéros de passage — jamais de niveau de tri, motif ni donnée de santé.
+startScreen((S, now) => {
+  const e = S.etat || {};
+  $("status").innerHTML = e.closed ? '<div class="closedmsg">Service momentanément fermé — veuillez vous adresser à l\'accueil.</div>'
+    : e.suspended ? '<div class="closedmsg">Forte affluence — adressez-vous à l\'accueil.</div>' : "";
+  const calls = patientList(S.patients).filter((p) => p.callAt && now - p.callAt < CALL_MS && p.status !== "sorti" && p.status !== "attente_lit")
+    .sort((a, b) => b.callAt - a.callAt).slice(0, 3);
+  const fresh = calls.filter((p) => !seenCall.has(p.id + ":" + p.callAt));
+  if (fresh.length && !first) beepCall(); first = false; calls.forEach((p) => seenCall.add(p.id + ":" + p.callAt));
+  $("calls").innerHTML = calls.map((p) => `<div class="call ${fresh.includes(p) ? "new" : ""}"><span><small>Numéro</small>${H.padNum(p.num)}</span><span>→</span><span><small>Rendez-vous</small>${p.boxName ? H.esc(p.boxName) : "Soins"}</span></div>`).join("")
+    || '<div class="sub" style="font-size:2rem">Merci de patienter. Vous serez appelé par votre numéro.</div>';
+  $("wait").textContent = e.waitText ? "Attente estimée : " + e.waitText + " (donnée indicative)" : "";
+});
+</script></body></html>
